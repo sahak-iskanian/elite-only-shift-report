@@ -1,0 +1,55 @@
+{
+    "data": {
+        "list": [
+            {
+                "amount": 30,
+                "vatAmount": 6.33,
+                "taxAmount": 0,
+                "mediaTaxAmount": 0,
+                "net": 24,
+                "fee": 6,
+                "createdAt": "2026-12-11T09:01:41+00:00",
+                "currency": "USD",
+                "description": "Payment for message from <a href=\"https://onlyfans.com/u0000001\">FAN NAME</a>",
+                "descriptionDetails": {"name": "FAN NAME", "url": "https://onlyfans.com/u0000001"},
+                "status": "loading",
+                "user": {"id": 1, "name": "FAN NAME", "username": "u0000001"},
+                "payoutPendingDays": 7,
+                "id": "00000000000000000000000000000001",
+                "type": "message"
+            },
+            {
+                "amount": 19.99,
+                "vatAmount": 0,
+                "taxAmount": 0,
+                "net": 15.99,
+                "fee": 4,
+                "createdAt": "2026-12-10T22:15:00+00:00",
+                "currency": "USD",
+                "description": "Tip from <a href=\"https://onlyfans.com/u0000002\">FAN NAME</a>",
+                "status": "done",
+                "user": {"id": 2, "name": "FAN NAME", "username": "u0000002"},
+                "id": "00000000000000000000000000000002",
+                "type": "tip"
+            },
+            {
+                "amount": 10,
+                "net": 8,
+                "fee": 2,
+                "createdAt": "2026-12-01T04:30:00+00:00",
+                "currency": "USD",
+                "status": "undo",
+                "somethingNew": true,
+                "id": "00000000000000000000000000000003",
+                "type": "new_subscription"
+            }
+        ],
+        "marker": 1796979701,
+        "hasMore": true,
+        "nextMarker": 1796090000
+    },
+    "_meta": {
+        "_credits": {"used": 1, "balance": 1000000},
+        "_rate_limits": {"limit_minute": 100000, "remaining_minute": 99990}
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "data": {
+        "succeeded_count": 207,
+        "refunded_count": 9,
+        "disputed_count": 25,
+        "total_gross": "9642.33",
+        "total_net": "7713.85",
+        "total_fees": "1928.48"
+    },
+    "_meta": {"_credits": {"used": 0}}
+}
