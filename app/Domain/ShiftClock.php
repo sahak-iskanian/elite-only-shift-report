@@ -28,4 +28,13 @@ final class ShiftClock
 
         return new ShiftSlot(Shift::forHour($local->hour), $date);
     }
+
+    public function window(CarbonImmutable $now, int $days): ReportWindow
+    {
+        $lastDate = $this->slotFor($now)->date;
+        $firstDate = CarbonImmutable::parse($lastDate, 'UTC')->subDays($days - 1)->format('Y-m-d');
+        $startsAt = CarbonImmutable::parse($firstDate, $this->timezone)->setTime(self::DAY_STARTS_AT_HOUR, 0)->utc();
+
+        return new ReportWindow($firstDate, $lastDate, $startsAt);
+    }
 }
