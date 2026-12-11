@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Domain\ReportWindow;
+use App\Services\Reports\Data\CurrencyReport;
+use App\Services\Reports\Data\ModelRow;
+use App\Services\Reports\Data\ShiftReport;
+use App\Services\Reports\Data\SyncHealth;
+use App\Services\Reports\Data\Totals;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 return [
@@ -133,6 +140,15 @@ return [
     |
     */
 
-    'serializable_classes' => false,
+    // Only the cached report's own value objects (ReportCache); every other class stays blocked.
+    'serializable_classes' => [
+        ShiftReport::class,
+        CurrencyReport::class,
+        ModelRow::class,
+        Totals::class,
+        SyncHealth::class,
+        ReportWindow::class,
+        CarbonImmutable::class,
+    ],
 
 ];
