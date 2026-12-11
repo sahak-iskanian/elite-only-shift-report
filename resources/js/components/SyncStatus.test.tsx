@@ -1,0 +1,39 @@
+import { render, screen } from '@testing-library/react';
+import { reportFixture } from '../test/fixtures';
+import SyncStatus from './SyncStatus';
+
+const { sync } = reportFixture();
+const zone = 'America/New_York';
+
+it('shows the last sync in New York time and the API use', () => {
+    render(<SyncStatus sync={sync} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Last synced Dec 11, 2026, 9:55 AM/);
+    expect(screen.getByRole('status')).toHaveTextContent('120 requests, 30 credits');
+    expect(screen.queryByText(/out of date/)).toBeNull();
+});
+
+it('warns when the data is stale', () => {
+    render(<SyncStatus sync={{ ...sync, is_stale: true }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Data may be out of date');
+});
+
+it('says when syncing is paused', () => {
+    render(<SyncStatus sync={{ ...sync, is_stale: true, paused_until: '2026-12-11T16:00:00+00:00' }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Sync paused until Dec 11, 2026, 11:00 AM/);
+});
+
+it('counts accounts that fail to sync', () => {
+    render(<SyncStatus sync={{ ...sync, failing_accounts: 2 }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('2 accounts failing to sync');
+});
+
+it('uses the singular for one of anything', () => {
+    render(<SyncStatus sync={{ ...sync, failing_accounts: 1, requests_24h: 1, credits_24h: 1 }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('1 account failing to sync');
+    expect(screen.getByRole('status')).toHaveTextContent('1 request, 1 credit');
+});

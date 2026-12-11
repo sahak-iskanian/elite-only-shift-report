@@ -17,6 +17,11 @@ export function salesOf(totals: Totals, category: CategoryFilter): number {
     return category === 'all' ? totals.sales : totals.categories[category].sales;
 }
 
+/** "1 sale", "4 sales". */
+export function pluralize(count: number, noun: string): string {
+    return `${count} ${count === 1 ? noun : `${noun}s`}`;
+}
+
 export function shiftKey(id: number): ShiftId {
     return String(id) as ShiftId;
 }
