@@ -8,7 +8,11 @@ use App\Enums\RunOutcome;
 use App\Enums\SyncKind;
 use App\FansApi\Data\AnalyticsSummary;
 use App\FansApi\Data\TransactionPage;
+use App\FansApi\Exceptions\AccountUnauthenticatedException;
 use App\FansApi\Exceptions\FansApiException;
+use App\FansApi\Exceptions\RateLimitedException;
+use App\FansApi\Exceptions\TeamBlockedException;
+use App\FansApi\Exceptions\TransientApiException;
 use App\FansApi\FansApi;
 use App\Models\Account;
 use App\Models\SyncRun;
@@ -33,6 +37,7 @@ final class AccountSyncService
         private readonly SyncWindowResolver $windows,
         private readonly SaleRowMapper $mapper,
         private readonly ReportCache $reportCache,
+        private readonly SyncPause $pause,
     ) {}
 
     /** @throws FansApiException */
@@ -46,14 +51,44 @@ final class AccountSyncService
         $kind = $account->backfilled_at === null ? SyncKind::Backfill : $kind;
         $run = $this->runs->start($account, $kind);
 
+        if ($this->pause->isPaused() || ! $account->is_authenticated) {
+            return $this->runs->finish($run, RunOutcome::Skipped);
+        }
+
         // A resumed walk fetched its newest page before this snapshot was taken, so it cannot vouch for it.
         $commit = $account->walk_from === null ? $snapshot : null;
 
-        $this->walk($account, $this->windows->startFor($account, $kind, now()), $run, $commit);
+        try {
+            $this->walk($account, $this->windows->startFor($account, $kind, now()), $run, $commit);
+        } catch (FansApiException $e) {
+            $this->recordFailure($account, $run, $e);
+
+            throw $e;
+        }
 
         $this->reportCache->forget();
 
         return $this->runs->finish($run, RunOutcome::Succeeded);
+    }
+
+    /** Domain consequences live here; the job decides whether the queue retries (KTD7). */
+    private function recordFailure(Account $account, SyncRun $run, FansApiException $e): void
+    {
+        if ($e instanceof RateLimitedException) {
+            $this->runs->finish($run, RunOutcome::RateLimited, $e->getMessage());
+
+            return;
+        }
+
+        if ($e instanceof TeamBlockedException) {
+            $this->pause->pause();
+        } elseif ($e instanceof AccountUnauthenticatedException) {
+            $this->accounts->markUnauthenticated($account, $e->getMessage());
+        } else {
+            $this->accounts->recordError($account, $e->getMessage());
+        }
+
+        $this->runs->finish($run, RunOutcome::Failed, $e->getMessage());
     }
 
     private function walk(Account $account, CarbonImmutable $from, SyncRun $run, ?AnalyticsSummary $snapshot): void
@@ -61,7 +96,7 @@ final class AccountSyncService
         $marker = $account->walk_marker;
 
         do {
-            $page = $this->api->transactions($account->external_id, $from, $marker);
+            $page = $this->fetch($account, $from, $marker, $run);
 
             if ($page->hasMore && $page->nextMarker === $marker) {
                 // The page was still fetched, and paid for.
@@ -74,6 +109,19 @@ final class AccountSyncService
 
             $marker = $page->nextMarker;
         } while ($page->hasMore);
+    }
+
+    /** One page. A failed call is still a request, and costs a credit when fansapi reached OnlyFans (R12). */
+    private function fetch(Account $account, CarbonImmutable $from, ?int $marker, SyncRun $run): TransactionPage
+    {
+        try {
+            return $this->api->transactions($account->external_id, $from, $marker);
+        } catch (FansApiException $e) {
+            $charged = $e instanceof TransientApiException || $e instanceof AccountUnauthenticatedException;
+            $this->runs->recordRequests($run, requests: 1, credits: $charged ? 1 : 0);
+
+            throw $e;
+        }
     }
 
     private function savePage(Account $account, CarbonImmutable $from, TransactionPage $page, SyncRun $run, ?AnalyticsSummary $snapshot): void
