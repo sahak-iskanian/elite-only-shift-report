@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Domain\DateRange;
 use App\Domain\ReportWindow;
 use App\Domain\SaleCategory;
 use App\Domain\Shift;
 use App\Domain\ShiftTotal;
+use App\FansApi\Data\TypeTotals;
+use App\Models\Account;
 use App\Models\Sale;
 
 final class SaleRepository
@@ -71,6 +74,21 @@ final class SaleRepository
                 sales: (int) $row->sales,
             ))
             ->values()
+            ->all();
+    }
+
+    /** @return array<string, TypeTotals> per raw type, reversed sales included, to match the fansapi analytics (A12) */
+    public function totalsByType(Account $account, DateRange $range): array
+    {
+        return Sale::query()
+            ->where('account_id', $account->id)
+            ->where('sold_at', '>=', $range->startsAt())
+            ->where('sold_at', '<', $range->endsBefore())
+            ->groupBy('type')
+            ->selectRaw('type, count(*) as sales, sum(gross_cents) as gross, sum(net_cents) as net')
+            ->toBase()
+            ->get()
+            ->mapWithKeys(fn (object $row) => [(string) $row->type => new TypeTotals((int) $row->sales, (int) $row->gross, (int) $row->net)])
             ->all();
     }
 }
