@@ -1,7 +1,12 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ReportPage from './pages/ReportPage';
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+
 export default function App() {
     return (
-        <main className="mx-auto max-w-6xl p-6">
-            <h1 className="text-2xl font-semibold">Shift Sales Report</h1>
-        </main>
+        <QueryClientProvider client={queryClient}>
+            <ReportPage />
+        </QueryClientProvider>
     );
 }
