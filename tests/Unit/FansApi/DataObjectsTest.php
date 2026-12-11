@@ -99,14 +99,19 @@ it('maps the free summary and compares snapshots', function () {
     expect([$summary->succeeded, $summary->refunded, $summary->disputed, $summary->grossCents, $summary->netCents])
         ->toBe([207, 9, 25, 964233, 771385])
         ->and(AnalyticsSummary::fromArray($summary->toArray()))->toEqual($summary)
-        ->and($summary->sameAs(AnalyticsSummary::fromArray($summary->toArray())))->toBeTrue();
+        ->and($summary->salesDiffer(AnalyticsSummary::fromArray($summary->toArray())))->toBeFalse();
 
     $refunded = new AnalyticsSummary($range, 206, 10, 25, 964233, 771385);
     $newSale = new AnalyticsSummary($range, 207, 9, 25, 965233, 772185);
+    $paidOut = new AnalyticsSummary($range, 208, 9, 25, 964233, 771385);
+    $nextDay = new AnalyticsSummary(new DateRange('2026-11-13', '2027-01-11'), 207, 9, 25, 964233, 771385);
 
     expect($summary->reversalsDiffer($refunded))->toBeTrue()
         ->and($summary->reversalsDiffer($newSale))->toBeFalse()
-        ->and($summary->sameAs($newSale))->toBeFalse()
+        ->and($summary->salesDiffer($newSale))->toBeTrue()
+        ->and($summary->salesDiffer($refunded))->toBeTrue()
+        ->and($summary->salesDiffer($paidOut))->toBeFalse()
+        ->and($summary->salesDiffer($nextDay))->toBeTrue()
         ->and(AnalyticsSummary::sum($range, [$summary, $newSale])->toArray())->toBe([
             'from' => '2026-11-12', 'to' => '2027-01-10', 'succeeded' => 414, 'refunded' => 18,
             'disputed' => 50, 'gross_cents' => 1929466, 'net_cents' => 1543570,

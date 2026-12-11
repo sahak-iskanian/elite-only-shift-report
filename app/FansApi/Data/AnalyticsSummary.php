@@ -50,9 +50,17 @@ final readonly class AnalyticsSummary
         return new self($range, $succeeded, $refunded, $disputed, $gross, $net);
     }
 
-    public function sameAs(self $other): bool
+    /**
+     * Whether the sales behind two summaries differ: a new sale, a refund or a dispute, or another range.
+     * The succeeded count is left out: a payout moves a sale from loading to done, which the report
+     * does not distinguish and an incremental walk could not see anyway.
+     */
+    public function salesDiffer(self $other): bool
     {
-        return $this->toArray() === $other->toArray();
+        return ! $this->range->equals($other->range)
+            || $this->grossCents !== $other->grossCents
+            || $this->netCents !== $other->netCents
+            || $this->reversalsDiffer($other);
     }
 
     public function reversalsDiffer(self $other): bool
