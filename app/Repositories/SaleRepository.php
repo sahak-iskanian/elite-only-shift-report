@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Domain\ReportWindow;
+use App\Domain\SaleCategory;
+use App\Domain\Shift;
+use App\Domain\ShiftTotal;
 use App\Models\Sale;
 
 final class SaleRepository
@@ -34,5 +38,39 @@ final class SaleRepository
         Sale::query()->upsert(array_values($unique), ['account_id', 'external_id'], self::UPDATABLE);
 
         return count($unique);
+    }
+
+    /**
+     * The whole report in one grouped query over the stored shift columns (KTD5).
+     *
+     * @return list<ShiftTotal> reversed sales left out (R15), in-scope accounts only
+     */
+    public function shiftTotals(ReportWindow $window): array
+    {
+        return Sale::query()
+            ->join('accounts', 'accounts.id', '=', 'sales.account_id')
+            ->where('accounts.in_scope', true)
+            ->whereBetween('sales.shift_date', [$window->firstDate, $window->lastDate])
+            ->where('sales.status', '!=', Sale::STATUS_REVERSED)
+            ->groupBy('sales.account_id', 'sales.shift', 'sales.category', 'sales.currency')
+            ->orderBy('sales.account_id')
+            ->orderBy('sales.shift')
+            ->orderBy('sales.category')
+            ->orderBy('sales.currency')
+            ->selectRaw('sales.account_id, sales.shift, sales.category, sales.currency')
+            ->selectRaw('sum(sales.gross_cents) as gross, sum(sales.net_cents) as net, count(*) as sales')
+            ->toBase()
+            ->get()
+            ->map(fn (object $row) => new ShiftTotal(
+                accountId: (int) $row->account_id,
+                shift: Shift::from((int) $row->shift),
+                category: SaleCategory::from((string) $row->category),
+                currency: (string) $row->currency,
+                grossCents: (int) $row->gross,
+                netCents: (int) $row->net,
+                sales: (int) $row->sales,
+            ))
+            ->values()
+            ->all();
     }
 }
