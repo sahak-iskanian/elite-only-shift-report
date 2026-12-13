@@ -1,58 +1,88 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Shift Sales Report
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sales for the past 30 days for every connected OnlyFans model, split into the three New York chatter shifts, refreshed every 15 minutes from fansapi.com. Built for the Elite Only developer task.
 
-## About Laravel
+## Run it
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Needs Docker only.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html laravelsail/php84-composer:latest composer install --ignore-platform-reqs
+cp .env.example .env          # then set FANSAPI_KEY
+./vendor/bin/sail up -d
+./vendor/bin/sail artisan key:generate
+make up
+./vendor/bin/sail artisan sales:sync
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The report is at http://localhost and the queue dashboard at http://localhost/horizon.
 
-## Contributing
+`make up` starts the `horizon` and `scheduler` containers, so **live syncing starts straight away**: the scheduler runs a sync every 15 minutes and the first one backfills every connected account (about 250 credits, see below). Stop it with `make down`.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Notes:
 
-## Code of Conduct
+- Keep the key in `.env`. A file named `.env.local` would replace `.env` for the web server, because Laravel loads `.env.{APP_ENV}` when it exists.
+- If PostgreSQL or Redis already run on your machine, set `FORWARD_DB_PORT` and `FORWARD_REDIS_PORT` in `.env` to free ports. Sail binds its ports to 127.0.0.1 only.
+- After changing PHP code, run `./vendor/bin/sail artisan horizon:terminate`; the container restarts Horizon with the new code.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Command | What it does | API cost |
+|---|---|---|
+| `sales:sync` | One cycle: free change detection, then one queued sync per account that changed | 1 free request when nothing changed |
+| `sales:sync --account=acct_… --kind=reconcile` | Re-read one account's whole window | 1 credit per 100 sales |
+| `sales:sync --resume` | Clear an out-of-credits pause | none |
+| `accounts:refresh` | Reload names, authentication and scope (runs daily) | 1 request |
+| `sales:verify` | Compare stored totals per account and type with fansapi's free analytics | free |
+| `make check` | Style, static analysis, PHP, architecture and front-end tests, build | none |
 
-## Security Vulnerabilities
+## How it works
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+1. Every 15 minutes `sales:sync` asks fansapi's free summary endpoint for all accounts in one call and compares it with what the last successful syncs recorded. If nothing changed, the cycle ends there: no paid request.
+2. If something changed, one free call per account finds which accounts moved. Only those get a sync job. A changed refund or dispute count, or an account with no recorded baseline yet, gets a full re-read of the window instead.
+3. A job reads the account's transactions newest first, 100 per page, from two hours before its newest stored sale. Each page and the position reached are saved in one database transaction, so a retry continues from the failed page.
+4. Each sale gets its shift and shift date once, when it is stored. The report is one grouped query over those columns, cached for up to a minute and cleared by every successful sync.
 
-## License
+## Design decisions
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- **Shifts follow New York wall-clock time** through daylight saving. Shift 3 (9pm–5am) belongs to the date it starts, so a sale at 2am counts for the previous day. On the two clock-change nights the overnight shift is 7 or 9 hours long and is reported as is.
+- **Sales means gross**: the API's `amount`, what the fan paid before fansapi's 20% fee (VAT excluded). Net is shown beside it. "Most profitable" ranks shifts by gross over the whole 30 days, breaks ties with net, and shows every shift still tied. It is marked only in the all-sales view, because a category view re-totals the cards.
+- **Each sale is stored once.** A unique index on account and transaction id plus an upsert makes every fetch repeatable; a status change (payout, refund) updates the row. Refunded and charged-back sales (`undo`) are left out of every total.
+- **Nothing is lost on failure.** The newest-sale watermark only moves after a full walk succeeds; the page position is saved with each page; every incremental read overlaps the last one by two hours. Rate limits make the job wait; a temporary error gets three attempts in all (retries after 10 s and 60 s), because every attempt is paid, and if they all fail the next 15-minute cycle sees the same change and queues the account again. An expired account session skips that account, and running out of credits pauses all syncing for an hour. A response without the expected data is treated as a failure, never as "no sales".
+- **Fewest paid requests.** fansapi's analytics endpoints cost nothing and show a new sale within 45 seconds (measured). They decide which accounts to pay for. A payout (a sale moving from pending to done) is not a change worth paying for. Once a day the analytics range moves and every account gets one normal sync as a safety net; refunds that appeared since the last sync are checked against the old range first, so they still trigger a re-read.
+- **Layers.** Controller, commands and job only call services. Services hold the rules. Repositories are the only code that queries the database. One interface hides the API, so tests use an in-memory fake. A Pest architecture test enforces this.
+- **Privacy.** Fan names, usernames and message text never leave the API client. Error messages keep only the API's own error text, never a response body. The API key lives only in `.env`.
+
+## Measured API cost (2026-12-11)
+
+| | Requests | Credits |
+|---|---|---|
+| First backfill: 96 accounts, 18,201 sales, with one forced worker crash | 233 paid + 100 free | 233 |
+| Quiet 15-minute cycle | 1 free | 0 |
+| Busy 15-minute cycle (5 accounts changed: 4 with new sales, 1 re-read) | 97 free + 8 paid | 8 |
+| Four scheduled cycles, 18:00–18:45 UTC (the first caught up 38 accounts after a 3-hour stop) | 292 free + 50 paid | 50 |
+| One day, modelled from 28 days of stored sales (2026-11-13 to 2026-12-10) | ~9,400 free + ~630 paid | ~630 |
+| Plain polling of every account every 15 minutes, for comparison | ~9,200 paid | ~9,200 |
+
+The live measurement was capped at 450 requests to protect the client's production workspace. It reached 444 after four scheduled cycles and one manual run, so the day row comes from the stored sales rather than from those cycles. Almost every 15-minute window has a sale somewhere in the team (95.6 of 96 a day), so nearly every cycle makes the 97 free calls. The free requests are spent freely; the credits are what fansapi bills. A day comes to about 520 incremental syncs of one page each (no account ever needed a second page), about 16 credits of re-reads for the 4–5 refunds a day, and the 96-credit daily sweep: about 630 credits, 93% fewer than plain polling. The measured cycles fit the model: the two normal busy cycles paid for 7 and 5 accounts, against the model's average of 5.5.
+
+All live runs on 2026-12-11 together, from the first two-account test to the last cycle, used 983 requests and 298 credits.
+
+The backfill cost is one credit per page of 100 sales. The crash test killed the worker while five jobs were running; one account was mid-walk, and its retry continued from its saved page (100 sales before the crash, 218 after, no page fetched twice).
+
+`sales:verify` matched all 96 accounts for 2026-11-13 to 2026-12-10 (gross, net and count per transaction type).
+
+## Assumptions
+
+- "A few connected models" is read as the 96 accounts connected to the team we were given. Set `FANSAPI_ACCOUNTS=acct_…,acct_…` to narrow it.
+- API behaviour was tested live before building (`docs/research/live-contract.md`): `limit` tops out at 100; `startDate` is UTC and inclusive; the page cursor is inclusive (repeats possible, never skips); statuses are `loading`, `done` and `undo`; `amount` excludes VAT; the analytics read whole UTC days and include reversed sales.
+
+## Limits
+
+- No login: meant to run locally. A public deployment would need authentication in front of it.
+- Reports per model, not per chatter: the API attributes sales to accounts.
+- No currency conversion: each currency is reported on its own (every sale seen so far was USD).
+- The chargebacks endpoint is not called; reversals arrive as a status change on the original sale.
+- A sale that first appears in the API more than two hours after its own timestamp is outside the incremental read, and the free analytics stop flagging it once that sync records its baseline. Only a re-read of the window (`sales:sync --account=… --kind=reconcile`, or a refund on that account) fetches it. The measured delay for new sales is 17–44 seconds.
+
+## Tests
+
+`make check` runs Pint, Larastan, the Pest suite (unit, feature against PostgreSQL, architecture) and the Vitest suite. No test calls the real API.
