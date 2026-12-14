@@ -58,9 +58,9 @@ final class Totals
         return $all;
     }
 
-    /** Ranking for "most profitable" (R5): gross first, net breaks a tie. */
+    /** Ranking for "most profitable": net only, the figure the agency works with. Equal net is a tie. */
     public function compareTo(self $other): int
     {
-        return [$this->gross, $this->net] <=> [$other->gross, $other->net];
+        return $this->net <=> $other->net;
     }
 }

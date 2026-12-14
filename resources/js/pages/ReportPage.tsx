@@ -9,7 +9,7 @@ import type { CategoryFilter } from '../lib/format';
 
 export default function ReportPage() {
     const { data, error, isPending, isFetching, refetch } = useReport();
-    const [mode, setMode] = useState<Mode>('gross');
+    const [mode, setMode] = useState<Mode>('net');
     const [category, setCategory] = useState<CategoryFilter>('all');
 
     return (

@@ -9,8 +9,8 @@ interface Props {
 }
 
 const MODES: { value: Mode; label: string }[] = [
-    { value: 'gross', label: 'Gross' },
     { value: 'net', label: 'Net' },
+    { value: 'gross', label: 'Gross' },
 ];
 
 export default function ViewControls({ mode, category, onModeChange, onCategoryChange }: Props) {

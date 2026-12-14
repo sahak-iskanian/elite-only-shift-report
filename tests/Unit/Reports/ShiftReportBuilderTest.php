@@ -47,14 +47,14 @@ it('shows a model with no sales, with zeros', function () {
         ->and($usd->models[1]->shifts[3]->sales())->toBe(0);
 });
 
-it('breaks a tie on gross with net', function () {
-    [$usd] = ($this->build)([($this->cell)(1, 1, 'tips', 1000, 800), ($this->cell)(1, 3, 'tips', 1000, 850)]);
+it('ranks by net, not gross', function () {
+    [$usd] = ($this->build)([($this->cell)(1, 1, 'tips', 1100, 800), ($this->cell)(1, 3, 'tips', 1000, 850)]);
 
     expect($usd->mostProfitable)->toBe([Shift::Three]);
 });
 
-it('names every shift still tied on gross and net', function () {
-    [$usd] = ($this->build)([($this->cell)(1, 1, 'tips', 1000, 800), ($this->cell)(2, 2, 'tips', 1000, 800)]);
+it('names every shift tied on net, whatever their gross', function () {
+    [$usd] = ($this->build)([($this->cell)(1, 1, 'tips', 1000, 800), ($this->cell)(2, 2, 'tips', 1050, 800)]);
 
     expect($usd->mostProfitable)->toBe([Shift::One, Shift::Two]);
 });

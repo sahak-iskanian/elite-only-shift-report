@@ -28,13 +28,13 @@ final class SeedDemoCommand extends Command
         $dollars = fn (int $cents): string => '$'.number_format($cents / 100, 2);
 
         $this->info('Demo data added: 12 made-up models, 30 days of sales. Open http://localhost.');
-        $this->line('The shift cards (Gross, All sales) should match these totals, worked out without the report query:');
+        $this->line('With All sales selected, the shift cards (Net or Gross) should match these totals, worked out without the report query:');
         $this->table(
-            ['Shift', 'Gross', 'Net', 'Sales'],
+            ['Shift', 'Net', 'Gross', 'Sales'],
             array_map(fn (Shift $shift): array => [
                 "Shift {$shift->value} ({$shift->hours()})",
-                $dollars($totals[$shift->value]['gross']),
                 $dollars($totals[$shift->value]['net']),
+                $dollars($totals[$shift->value]['gross']),
                 (string) $totals[$shift->value]['sales'],
             ], Shift::cases()),
         );

@@ -6,4 +6,4 @@
 4. **Failure and recovery (1.5 min).** Kill Horizon mid-backfill (`docker kill` on the horizon container; a graceful stop lets running jobs finish their page), start it again, show the killed job coming back after Redis's 330 s retry window and continuing from its saved page, then `sales:verify` matching every account.
 5. **Request cost (1 min).** The README table: backfill 233 credits, quiet cycle 1 free request, about 630 credits a day against about 9,200 for plain polling.
 6. **Code tour (2–3 min).** `ShiftClock` and its daylight-saving tests; `AccountSyncService::walk` and the one-transaction page save; `ChangeDetectionService::decide`; the report query; the architecture test that keeps the layers apart.
-7. **Wrap-up (30 s).** Assumptions (96 accounts, gross as headline) and what I would do next (webhooks for lower latency, auth for a hosted version).
+7. **Wrap-up (30 s).** Assumptions (96 accounts, net as headline) and what I would do next (webhooks for lower latency, auth for a hosted version).

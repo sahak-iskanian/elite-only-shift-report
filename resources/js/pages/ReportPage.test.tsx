@@ -39,20 +39,20 @@ it('shows the shift cards, the model table and the sync status', async () => {
     renderPage();
 
     expect(await screen.findByRole('article', { name: 'Shift 2' })).toHaveTextContent('Most profitable');
-    expect(lastCell(/^Ava/)).toHaveTextContent('$400.00');
+    expect(lastCell(/^Ava/)).toHaveTextContent('$320.00'); // net is the default view
     expect(screen.getByRole('status')).toHaveTextContent('Last synced');
 });
 
-it('switches to net and filters by category without another request', async () => {
+it('switches to gross and filters by category without another request', async () => {
     const fetchMock = respondWith(reportFixture());
     renderPage();
     await screen.findByRole('row', { name: /^Ava/ });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Net' }));
-    expect(lastCell(/^Ava/)).toHaveTextContent('$320.00');
+    await userEvent.click(screen.getByRole('button', { name: 'Gross' }));
+    expect(lastCell(/^Ava/)).toHaveTextContent('$400.00');
 
     await userEvent.selectOptions(screen.getByLabelText('Category'), 'tips');
-    expect(lastCell(/^Ava/)).toHaveTextContent('$80.00');
+    expect(lastCell(/^Ava/)).toHaveTextContent('$100.00');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
