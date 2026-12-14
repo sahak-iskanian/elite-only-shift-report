@@ -6,7 +6,8 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
     plugins: [
-        laravel({ input: ['resources/css/app.css', 'resources/js/main.tsx'], refresh: true }),
+        // Vitest loads this file in dev-server mode, which the Laravel plugin refuses when CI=true. Tests do not need it.
+        process.env.VITEST ? null : laravel({ input: ['resources/css/app.css', 'resources/js/main.tsx'], refresh: true }),
         react(),
         tailwindcss(),
     ],
