@@ -41,6 +41,8 @@ export interface SyncInfo {
     failing_accounts: number;
     requests_24h: number;
     credits_24h: number;
+    waiting_accounts: number;
+    waiting_since: string | null;
 }
 
 export interface ShiftReport {

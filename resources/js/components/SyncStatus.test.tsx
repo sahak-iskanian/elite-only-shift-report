@@ -19,6 +19,26 @@ it('warns when the data is stale', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Data may be out of date');
 });
 
+it('says how many accounts are waiting when syncs stop finishing', () => {
+    render(<SyncStatus sync={{ ...sync, is_stale: true, waiting_accounts: 3, waiting_since: '2026-12-11T14:00:00+00:00' }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/3 accounts waiting to sync since Dec 11, 2026, 9:00 AM/);
+});
+
+it('falls back to the plain warning when the waiting time is unknown', () => {
+    render(<SyncStatus sync={{ ...sync, is_stale: true, waiting_accounts: 2, waiting_since: null }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Data may be out of date');
+    expect(screen.queryByText(/waiting to sync/)).toBeNull();
+});
+
+it('puts a pause before accounts waiting to sync', () => {
+    render(<SyncStatus sync={{ ...sync, is_stale: true, paused_until: '2026-12-11T16:00:00+00:00', waiting_accounts: 3, waiting_since: '2026-12-11T14:00:00+00:00' }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Sync paused until/);
+    expect(screen.queryByText(/waiting to sync/)).toBeNull();
+});
+
 it('says when syncing is paused', () => {
     render(<SyncStatus sync={{ ...sync, is_stale: true, paused_until: '2026-12-11T16:00:00+00:00' }} timeZone={zone} />);
 

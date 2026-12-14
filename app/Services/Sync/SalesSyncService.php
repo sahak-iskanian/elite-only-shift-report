@@ -29,6 +29,9 @@ final class SalesSyncService
 
         $requests = $this->detector->detect($now);
 
+        // Marked before dispatch: a fast worker may finish (and clear the mark) before dispatch returns.
+        $this->accounts->markSyncRequested(array_map(fn (SyncRequest $request): int => $request->accountId, $requests), $now);
+
         foreach ($requests as $request) {
             SyncAccountSalesJob::dispatch($request->accountId, $request->kind, $request->snapshot);
         }
@@ -41,6 +44,7 @@ final class SalesSyncService
         $account = $this->accounts->findByExternalId($externalId)
             ?? throw new InvalidArgumentException("Unknown account [{$externalId}]. Run accounts:refresh first.");
 
+        $this->accounts->markSyncRequested([$account->id], now());
         SyncAccountSalesJob::dispatch($account->id, $kind);
     }
 

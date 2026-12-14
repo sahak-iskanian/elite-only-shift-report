@@ -62,6 +62,51 @@ it('marks the data stale while syncing is paused', function () {
         ->assertJsonPath('data.sync.paused_until', '2026-12-11T16:00:00+00:00');
 });
 
+it('stops "last synced" at the last check before a change that is still waiting, so dead workers show', function () {
+    ($this->run)(50);              // all applied
+    ($this->run)(35);              // found a change; its job never ran
+    ($this->run)(5);               // later checks keep running in the scheduler
+    $this->ava->update(['sync_requested_at' => now()->subMinutes(35)->subSecond()]);
+
+    $this->getJson('/api/report')
+        ->assertJsonPath('data.sync.last_synced_at', '2026-12-11T14:10:00+00:00')
+        ->assertJsonPath('data.sync.is_stale', true)
+        ->assertJsonPath('data.sync.waiting_accounts', 1)
+        ->assertJsonPath('data.sync.waiting_since', '2026-12-11T14:24:59+00:00');
+});
+
+it('counts an account that failed before and is queued again, so dead workers still show', function () {
+    ($this->run)(50);
+    ($this->run)(5);
+    $this->ava->update(['last_error' => 'fansapi returned HTTP 502', 'sync_requested_at' => now()->subMinutes(40)]);
+
+    $this->getJson('/api/report')
+        ->assertJsonPath('data.sync.last_synced_at', '2026-12-11T14:10:00+00:00')
+        ->assertJsonPath('data.sync.is_stale', true)
+        ->assertJsonPath('data.sync.waiting_accounts', 1)
+        ->assertJsonPath('data.sync.failing_accounts', 1);
+});
+
+it('keeps the data fresh while a queued sync has waited less than 30 minutes', function () {
+    ($this->run)(20);
+    ($this->run)(5);
+    $this->ava->update(['sync_requested_at' => now()->subMinutes(5)->subSecond()]);
+
+    $this->getJson('/api/report')
+        ->assertJsonPath('data.sync.last_synced_at', '2026-12-11T14:40:00+00:00')
+        ->assertJsonPath('data.sync.is_stale', false)
+        ->assertJsonPath('data.sync.waiting_accounts', 1);
+});
+
+it('has no "last synced" time while the very first sync is still waiting', function () {
+    ($this->run)(5);
+    $this->ava->update(['sync_requested_at' => now()->subMinutes(5)->subSecond()]);
+
+    $this->getJson('/api/report')
+        ->assertJsonPath('data.sync.last_synced_at', null)
+        ->assertJsonPath('data.sync.is_stale', true);
+});
+
 it('says syncing is off, not stale, when no fansapi key is set', function () {
     config(['fansapi.key' => '']);
 

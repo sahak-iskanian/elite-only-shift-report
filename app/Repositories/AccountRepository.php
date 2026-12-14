@@ -67,6 +67,11 @@ final class AccountRepository
         DB::transaction(function () use ($rows): void {
             Account::query()->upsert($rows, ['external_id'], ['display_name', 'is_authenticated', 'in_scope']);
             Account::query()->whereNotIn('external_id', array_column($rows, 'external_id'))->update(['in_scope' => false]);
+            // A sync queued for an account that just left scope or lost its session will not run: drop its mark,
+            // or it would count as waiting the moment the account comes back.
+            Account::query()->where(fn ($q) => $q->where('in_scope', false)->orWhere('is_authenticated', false))
+                ->whereNotNull('sync_requested_at')
+                ->update(['sync_requested_at' => null]);
         });
     }
 
@@ -91,17 +96,52 @@ final class AccountRepository
             'last_synced_at' => $now,
             'last_error' => null,
             'analytics_snapshot' => $snapshot?->toArray() ?? $account->analytics_snapshot,
+            'sync_requested_at' => null,
         ]);
+    }
+
+    /**
+     * Note that a sync was queued for these accounts. The earliest time is kept until a walk finishes.
+     *
+     * @param  list<int>  $accountIds
+     */
+    public function markSyncRequested(array $accountIds, CarbonImmutable $at): void
+    {
+        Account::query()->whereIn('id', $accountIds)->whereNull('sync_requested_at')->update(['sync_requested_at' => $at]);
+    }
+
+    /**
+     * Syncable accounts still waiting for a queued sync. A failed sync clears its mark (the job ran, and
+     * the account is reported as failing), so an account that failed before and is queued again counts.
+     *
+     * @return array{count: int, since: ?CarbonImmutable}
+     */
+    public function waitingForSync(): array
+    {
+        $row = Account::query()
+            ->where('in_scope', true)
+            ->where('is_authenticated', true)
+            ->whereNotNull('sync_requested_at')
+            ->selectRaw('count(*) as waiting, min(sync_requested_at) as since')
+            ->toBase()
+            ->first();
+
+        $since = $row->since ?? null;
+
+        return [
+            'count' => (int) ($row->waiting ?? 0),
+            'since' => $since === null ? null : CarbonImmutable::parse((string) $since)->utc(),
+        ];
     }
 
     public function recordError(Account $account, string $error): void
     {
-        $account->update(['last_error' => Str::limit($error, 480)]);
+        $account->update(['last_error' => Str::limit($error, 480), 'sync_requested_at' => null]);
     }
 
     public function markUnauthenticated(Account $account, string $error): void
     {
-        $account->update(['is_authenticated' => false, 'last_error' => Str::limit($error, 480)]);
+        $account->update(['is_authenticated' => false, 'last_error' => Str::limit($error, 480), 'sync_requested_at' => null]);
     }
 
     private static function later(?CarbonImmutable $a, ?CarbonImmutable $b): ?CarbonImmutable

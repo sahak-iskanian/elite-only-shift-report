@@ -48,7 +48,12 @@ final class ShiftReportService
     /** Freshness for R8: stale after 30 minutes without a successful cycle, or while paused. */
     private function health(CarbonImmutable $now, int $failingAccounts): SyncHealth
     {
-        $lastSyncedAt = $this->runs->lastSuccessAt(SyncKind::Detect);
+        // Detection runs in the scheduler even when the queue workers are down, so its own time proves little.
+        // The data is complete as of the last detection before the oldest change that is still waiting.
+        $waiting = $this->accounts->waitingForSync();
+        $lastSyncedAt = $waiting['since'] === null
+            ? $this->runs->lastSuccessAt(SyncKind::Detect)
+            : $this->runs->lastSuccessBefore(SyncKind::Detect, $waiting['since']);
         $pausedUntil = $this->pause->pausedUntil();
         $usage = $this->runs->usageSince($now->subDay());
         $staleBefore = $now->subMinutes(config()->integer('fansapi.stale_after_minutes'));
@@ -62,6 +67,8 @@ final class ShiftReportService
             requests24h: $usage['requests'],
             credits24h: $usage['credits'],
             syncEnabled: $syncEnabled,
+            waitingAccounts: $waiting['count'],
+            waitingSince: $waiting['since'],
         );
     }
 }

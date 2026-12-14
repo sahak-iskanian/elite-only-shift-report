@@ -17,5 +17,8 @@ final readonly class SyncHealth
         public int $credits24h,
         // False without a fansapi key: nothing syncs, so the data is demo data and never "stale".
         public bool $syncEnabled = true,
+        // Accounts with a queued sync not yet finished, and since when: a growing wait means the workers are down.
+        public int $waitingAccounts = 0,
+        public ?CarbonImmutable $waitingSince = null,
     ) {}
 }

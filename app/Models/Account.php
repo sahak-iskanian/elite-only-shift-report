@@ -33,7 +33,7 @@ final class Account extends Model
     protected $fillable = [
         'external_id', 'display_name', 'is_authenticated', 'in_scope',
         'watermark', 'walk_from', 'walk_marker', 'walk_newest_at',
-        'backfilled_at', 'last_synced_at', 'last_error', 'analytics_snapshot',
+        'backfilled_at', 'last_synced_at', 'last_error', 'analytics_snapshot', 'sync_requested_at',
     ];
 
     /** @return HasMany<Sale, $this> */
@@ -54,6 +54,7 @@ final class Account extends Model
             'backfilled_at' => 'immutable_datetime',
             'last_synced_at' => 'immutable_datetime',
             'analytics_snapshot' => 'array',
+            'sync_requested_at' => 'immutable_datetime',
         ];
     }
 }

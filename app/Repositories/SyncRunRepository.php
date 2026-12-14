@@ -56,6 +56,18 @@ final class SyncRunRepository
         return $finishedAt === null ? null : CarbonImmutable::parse((string) $finishedAt)->utc();
     }
 
+    /** The last successful run of this kind that started before the given time. */
+    public function lastSuccessBefore(SyncKind $kind, CarbonImmutable $before): ?CarbonImmutable
+    {
+        $finishedAt = SyncRun::query()
+            ->where('kind', $kind)
+            ->where('outcome', RunOutcome::Succeeded)
+            ->where('started_at', '<', $before)
+            ->max('finished_at');
+
+        return $finishedAt === null ? null : CarbonImmutable::parse((string) $finishedAt)->utc();
+    }
+
     /** @return array{requests: int, credits: int} */
     public function usageSince(CarbonImmutable $since): array
     {

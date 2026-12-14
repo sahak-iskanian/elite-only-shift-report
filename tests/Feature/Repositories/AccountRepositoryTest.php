@@ -116,3 +116,54 @@ it('records errors and lost authentication', function () {
     expect($account->fresh()->is_authenticated)->toBeFalse()
         ->and($account->fresh()->last_error)->toBe('Account acct_x needs re-authentication');
 });
+
+it('keeps the earliest sync request until a walk finishes', function () {
+    $account = Account::factory()->create();
+    $first = CarbonImmutable::parse('2026-12-11 14:00:00', 'UTC');
+
+    $this->repo->markSyncRequested([$account->id], $first);
+    $this->repo->markSyncRequested([$account->id], $first->addMinutes(15));
+    expect($account->fresh()->sync_requested_at?->equalTo($first))->toBeTrue()
+        ->and($this->repo->waitingForSync()['count'])->toBe(1);
+
+    $this->repo->completeWalk($account->fresh(), $first->addMinutes(16), null);
+    expect($account->fresh()->sync_requested_at)->toBeNull()
+        ->and($this->repo->waitingForSync())->toBe(['count' => 0, 'since' => null]);
+});
+
+it('counts syncable accounts as waiting, including one that failed before and was queued again', function () {
+    $at = CarbonImmutable::parse('2026-12-11 14:00:00', 'UTC');
+    Account::factory()->create(['sync_requested_at' => $at->addMinute()]);
+    $retried = Account::factory()->create(['sync_requested_at' => $at, 'last_error' => 'failed earlier']);
+    Account::factory()->create(['sync_requested_at' => $at->subHour(), 'is_authenticated' => false]);
+    Account::factory()->create(['sync_requested_at' => $at->subHour(), 'in_scope' => false]);
+
+    expect($this->repo->waitingForSync()['count'])->toBe(2)
+        ->and($this->repo->waitingForSync()['since']?->equalTo($retried->sync_requested_at))->toBeTrue();
+});
+
+it('stops counting an account as waiting once its sync fails or its session ends', function () {
+    $at = CarbonImmutable::parse('2026-12-11 14:00:00', 'UTC');
+    $failed = Account::factory()->create(['sync_requested_at' => $at]);
+    $expired = Account::factory()->create(['sync_requested_at' => $at]);
+
+    $this->repo->recordError($failed, 'fansapi returned HTTP 502');
+    $this->repo->markUnauthenticated($expired, 'session expired');
+
+    expect($failed->fresh()->sync_requested_at)->toBeNull()
+        ->and($expired->fresh()->sync_requested_at)->toBeNull()
+        ->and($this->repo->waitingForSync()['count'])->toBe(0);
+});
+
+it('drops the waiting mark of an account that leaves scope or loses its session', function () {
+    $at = CarbonImmutable::parse('2026-12-11 14:00:00', 'UTC');
+    $stays = Account::factory()->create(['external_id' => 'acct_a', 'sync_requested_at' => $at]);
+    $expires = Account::factory()->create(['external_id' => 'acct_b', 'sync_requested_at' => $at]);
+    $leaves = Account::factory()->create(['external_id' => 'acct_c', 'sync_requested_at' => $at]);
+
+    $this->repo->syncDirectory([new AccountData('acct_a', 'Ava', true), new AccountData('acct_b', 'Bea', false)], []);
+
+    expect($stays->fresh()->sync_requested_at)->not->toBeNull()
+        ->and($expires->fresh()->sync_requested_at)->toBeNull()
+        ->and($leaves->fresh()->sync_requested_at)->toBeNull();
+});

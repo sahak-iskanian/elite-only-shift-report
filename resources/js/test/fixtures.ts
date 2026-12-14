@@ -64,6 +64,8 @@ export function reportFixture(overrides: Partial<ShiftReport> = {}): ShiftReport
             failing_accounts: 0,
             requests_24h: 120,
             credits_24h: 30,
+            waiting_accounts: 0,
+            waiting_since: null,
         },
         ...overrides,
     };

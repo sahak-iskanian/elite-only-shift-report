@@ -6,6 +6,7 @@ use App\Enums\SyncKind;
 use App\Jobs\SyncAccountSalesJob;
 use App\Models\Account;
 use App\Models\Sale;
+use App\Models\SyncRun;
 use App\Services\Sync\SyncPause;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
@@ -31,6 +32,29 @@ it('costs no paid request on a quiet cycle', function () {
     expect($this->api->transactionRequests)->toBe($paid);
 });
 
+it('marks queued accounts as waiting, and clears them once their sync finishes', function () {
+    $this->artisan('sales:sync');
+    expect(Account::query()->whereNotNull('sync_requested_at')->count())->toBe(0); // the test queue runs jobs at once
+
+    $this->api->addSale('acct_a', 'a2', '2026-12-11 14:30');
+    Queue::fake();
+    $this->artisan('sales:sync')->expectsOutput('1 account(s) queued for sync.');
+
+    expect(Account::query()->where('external_id', 'acct_a')->value('sync_requested_at'))->not->toBeNull();
+});
+
+it('reports the check before a change whose job never ran as the last sync', function () {
+    $this->artisan('sales:sync'); // 15:00, everything applied
+    $applied = CarbonImmutable::parse((string) SyncRun::query()->where('kind', SyncKind::Detect)->max('finished_at'))->utc();
+
+    $this->travel(15)->minutes();
+    $this->api->addSale('acct_a', 'a2', '2026-12-11 15:10');
+    Queue::fake(); // the workers are down
+    $this->artisan('sales:sync'); // 15:15 finds the change, in the same second as its own mark
+
+    $this->getJson('/api/report')->assertJsonPath('data.sync.last_synced_at', $applied->toIso8601String());
+});
+
 it('queues one account by hand', function () {
     $this->artisan('sales:sync');
     Queue::fake();
@@ -38,6 +62,7 @@ it('queues one account by hand', function () {
     $this->artisan('sales:sync', ['--account' => 'acct_b', '--kind' => 'reconcile'])->assertSuccessful();
 
     Queue::assertPushed(SyncAccountSalesJob::class, fn (SyncAccountSalesJob $job) => $job->kind === SyncKind::Reconcile);
+    expect(Account::query()->where('external_id', 'acct_b')->value('sync_requested_at'))->not->toBeNull();
 });
 
 it('rejects an unknown account or kind', function () {

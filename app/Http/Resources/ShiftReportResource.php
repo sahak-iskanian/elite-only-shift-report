@@ -55,6 +55,8 @@ final class ShiftReportResource extends JsonResource
                 'failing_accounts' => $report->sync->failingAccounts,
                 'requests_24h' => $report->sync->requests24h,
                 'credits_24h' => $report->sync->credits24h,
+                'waiting_accounts' => $report->sync->waitingAccounts,
+                'waiting_since' => $report->sync->waitingSince?->toIso8601String(),
             ],
         ];
     }
