@@ -1,6 +1,6 @@
 SAIL := ./vendor/bin/sail
 
-.PHONY: up down test test-js lint check sync verify
+.PHONY: up down test test-js lint check sync verify demo
 
 up:
 	$(SAIL) up -d
@@ -31,3 +31,6 @@ sync:
 
 verify:
 	$(SAIL) artisan sales:verify
+
+demo:
+	$(SAIL) artisan demo:seed

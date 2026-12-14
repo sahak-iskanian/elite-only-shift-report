@@ -59,6 +59,7 @@ export function reportFixture(overrides: Partial<ShiftReport> = {}): ShiftReport
         sync: {
             last_synced_at: '2026-12-11T14:55:00+00:00',
             is_stale: false,
+            sync_enabled: true,
             paused_until: null,
             failing_accounts: 0,
             requests_24h: 120,

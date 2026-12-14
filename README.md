@@ -4,20 +4,22 @@ Sales for the past 30 days for every connected OnlyFans model, split into the th
 
 ## Run it
 
-Needs Docker only.
+Needs Docker only. There is no login and no credentials: it is meant to run locally.
 
 ```bash
 docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html laravelsail/php84-composer:latest composer install --ignore-platform-reqs
-cp .env.example .env          # then set FANSAPI_KEY
+cp .env.example .env          # set FANSAPI_KEY for live data, or leave it empty for demo data
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan key:generate
 make up
-./vendor/bin/sail artisan sales:sync
 ```
 
-The report is at http://localhost and the queue dashboard at http://localhost/horizon.
+The report is at http://localhost and the queue dashboard at http://localhost/horizon. Then either:
 
-`make up` starts the `horizon` and `scheduler` containers, so **live syncing starts straight away**: the scheduler runs a sync every 15 minutes and the first one backfills every connected account (about 250 credits, see below). Stop it with `make down`.
+- **Demo data, no fansapi account needed.** With `FANSAPI_KEY` empty, run `make demo`. It fills the empty database with 12 made-up models and about 2,000 sales over the last 30 days, and prints the gross, net and sales count it expects per shift, worked out separately from the report, so you can check the shift cards against them. Without a key nothing syncs, and the status line says it is demo data. `make demo` refuses to touch a database that already has accounts, or to run while a key is set.
+- **Live data.** With `FANSAPI_KEY` set (preferably a test team's key, not production), `make up` starts the `horizon` and `scheduler` containers, so **live syncing starts straight away**: a sync every 15 minutes, the first one backfilling every connected account (about 250 credits for 96 accounts, see below). Run `./vendor/bin/sail artisan sales:sync` to start the first one now. Stop syncing with `make down`.
+
+To switch from demo to live data: `./vendor/bin/sail artisan migrate:fresh`, set `FANSAPI_KEY`, then `./vendor/bin/sail restart`.
 
 Notes:
 
@@ -32,6 +34,7 @@ Notes:
 | `sales:sync --resume` | Clear an out-of-credits pause | none |
 | `accounts:refresh` | Reload names, authentication and scope (runs daily) | 1 request |
 | `sales:verify` | Compare stored totals per account and type with fansapi's free analytics | free |
+| `demo:seed` (`make demo`) | Fill an empty database with made-up models and sales; needs no key | none |
 | `make check` | Style, static analysis, PHP, architecture and front-end tests, build | none |
 
 ## How it works

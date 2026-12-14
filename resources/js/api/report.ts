@@ -36,6 +36,7 @@ export interface ShiftInfo {
 export interface SyncInfo {
     last_synced_at: string | null;
     is_stale: boolean;
+    sync_enabled: boolean;
     paused_until: string | null;
     failing_accounts: number;
     requests_24h: number;

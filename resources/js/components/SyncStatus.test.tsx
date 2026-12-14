@@ -31,6 +31,13 @@ it('counts accounts that fail to sync', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 accounts failing to sync');
 });
 
+it('says the data is demo data when no fansapi key is set', () => {
+    render(<SyncStatus sync={{ ...sync, sync_enabled: false, last_synced_at: null }} timeZone={zone} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Demo data: no fansapi key is set, so nothing syncs.');
+    expect(screen.queryByText(/out of date|Last synced/)).toBeNull();
+});
+
 it('uses the singular for one of anything', () => {
     render(<SyncStatus sync={{ ...sync, failing_accounts: 1, requests_24h: 1, credits_24h: 1 }} timeZone={zone} />);
 

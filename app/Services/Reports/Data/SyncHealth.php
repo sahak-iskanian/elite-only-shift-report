@@ -15,5 +15,7 @@ final readonly class SyncHealth
         public int $failingAccounts,
         public int $requests24h,
         public int $credits24h,
+        // False without a fansapi key: nothing syncs, so the data is demo data and never "stale".
+        public bool $syncEnabled = true,
     ) {}
 }

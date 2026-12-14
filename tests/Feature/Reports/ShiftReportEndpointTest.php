@@ -62,6 +62,15 @@ it('marks the data stale while syncing is paused', function () {
         ->assertJsonPath('data.sync.paused_until', '2026-12-11T16:00:00+00:00');
 });
 
+it('says syncing is off, not stale, when no fansapi key is set', function () {
+    config(['fansapi.key' => '']);
+
+    $this->getJson('/api/report')
+        ->assertJsonPath('data.sync.sync_enabled', false)
+        ->assertJsonPath('data.sync.is_stale', false)
+        ->assertJsonPath('data.sync.last_synced_at', null);
+});
+
 it('reports API use over the last 24 hours', function () {
     ($this->run)(5);
     ($this->run)(60, SyncKind::Incremental, requests: 3, credits: 3);

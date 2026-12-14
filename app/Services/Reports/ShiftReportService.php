@@ -52,14 +52,16 @@ final class ShiftReportService
         $pausedUntil = $this->pause->pausedUntil();
         $usage = $this->runs->usageSince($now->subDay());
         $staleBefore = $now->subMinutes(config()->integer('fansapi.stale_after_minutes'));
+        $syncEnabled = filled(config('fansapi.key'));
 
         return new SyncHealth(
             lastSyncedAt: $lastSyncedAt,
-            isStale: $pausedUntil !== null || $lastSyncedAt === null || $lastSyncedAt->lt($staleBefore),
+            isStale: $syncEnabled && ($pausedUntil !== null || $lastSyncedAt === null || $lastSyncedAt->lt($staleBefore)),
             pausedUntil: $pausedUntil,
             failingAccounts: $failingAccounts,
             requests24h: $usage['requests'],
             credits24h: $usage['credits'],
+            syncEnabled: $syncEnabled,
         );
     }
 }

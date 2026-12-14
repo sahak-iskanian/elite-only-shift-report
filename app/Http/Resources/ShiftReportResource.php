@@ -50,6 +50,7 @@ final class ShiftReportResource extends JsonResource
             'sync' => [
                 'last_synced_at' => $report->sync->lastSyncedAt?->toIso8601String(),
                 'is_stale' => $report->sync->isStale,
+                'sync_enabled' => $report->sync->syncEnabled,
                 'paused_until' => $report->sync->pausedUntil?->toIso8601String(),
                 'failing_accounts' => $report->sync->failingAccounts,
                 'requests_24h' => $report->sync->requests24h,
