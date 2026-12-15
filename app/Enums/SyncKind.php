@@ -14,4 +14,6 @@ enum SyncKind: string
     case Reconcile = 'reconcile';
     /** The free change-detection cycle across all accounts. */
     case Detect = 'detect';
+    /** The hourly free check of stored totals against fansapi, which queues re-reads (sales:repair). */
+    case Verify = 'verify';
 }

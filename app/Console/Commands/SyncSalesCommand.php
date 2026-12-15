@@ -38,7 +38,7 @@ final class SyncSalesCommand extends Command
     private function queueOne(SalesSyncService $sync, string $account): int
     {
         $kind = SyncKind::tryFrom((string) $this->option('kind'));
-        if ($kind === null || $kind === SyncKind::Detect) {
+        if (! in_array($kind, [SyncKind::Backfill, SyncKind::Incremental, SyncKind::Reconcile], true)) {
             $this->error('--kind must be backfill, incremental or reconcile.');
 
             return self::FAILURE;

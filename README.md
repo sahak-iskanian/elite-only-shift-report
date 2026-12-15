@@ -34,6 +34,7 @@ Notes:
 | `sales:sync --resume` | Clear an out-of-credits pause | none |
 | `accounts:refresh` | Reload names, authentication and scope (runs daily) | 1 request |
 | `sales:verify` | Compare stored totals per account and type with fansapi's free analytics | free |
+| `sales:repair` | Find accounts whose stored totals differ from fansapi's and re-read them in full (runs hourly) | free check; a re-read costs 1 credit per 100 sales |
 | `demo:seed` (`make demo`) | Fill an empty database with made-up models and sales; needs no key | none |
 | `make check` | Style, static analysis, PHP, architecture and front-end tests, build | none |
 
@@ -43,6 +44,7 @@ Notes:
 2. If something changed, one free call per account finds which accounts moved. Only those get a sync job. A changed refund or dispute count, or an account with no recorded baseline yet, gets a full re-read of the window instead.
 3. A job reads the account's transactions newest first, 100 per page, from two hours before its newest stored sale. Each page and the position reached are saved in one database transaction, so a retry continues from the failed page.
 4. Each sale gets its shift and shift date once, when it is stored. The report is one grouped query over those columns, cached for up to a minute and cleared by every successful sync.
+5. Every hour at :40, `sales:repair` compares each account's stored gross, net and number of refunded sales with fansapi's free summary for the complete UTC days. An account that differs (a sale that reached the API late, a refund missed while a sync failed) is re-read in full. Each difference is paid for once: if the account still differs after its re-read, it is flagged on the report and not re-read again until fansapi's figures for it change (at most once a day, as the checked days move). A re-read that failed is tried again after six hours.
 
 ## Design decisions
 
@@ -63,10 +65,10 @@ Notes:
 | Quiet 15-minute cycle | 1 free | 0 |
 | Busy 15-minute cycle (5 accounts changed: 4 with new sales, 1 re-read) | 97 free + 8 paid | 8 |
 | Four scheduled cycles, 18:00–18:45 UTC (the first caught up 38 accounts after a 3-hour stop) | 292 free + 50 paid | 50 |
-| One day, modelled from 28 days of stored sales (2026-11-13 to 2026-12-10) | ~9,400 free + ~630 paid | ~630 |
+| One day, modelled from 28 days of stored sales (2026-11-13 to 2026-12-10), plus the hourly repair check | ~11,700 free + ~630 paid | ~630 |
 | Plain polling of every account every 15 minutes, for comparison | ~9,200 paid | ~9,200 |
 
-The live measurement was capped at 450 requests to protect the client's production workspace. It reached 444 after four scheduled cycles and one manual run, so the day row comes from the stored sales rather than from those cycles. Almost every 15-minute window has a sale somewhere in the team (95.6 of 96 a day), so nearly every cycle makes the 97 free calls. The free requests are spent freely; the credits are what fansapi bills. A day comes to about 520 incremental syncs of one page each (no account ever needed a second page), about 16 credits of re-reads for the 4–5 refunds a day, and the 96-credit daily sweep: about 630 credits, 93% fewer than plain polling. The measured cycles fit the model: the two normal busy cycles paid for 7 and 5 accounts, against the model's average of 5.5.
+The live measurement was capped at 450 requests to protect the client's production workspace. It reached 444 after four scheduled cycles and one manual run, so the day row comes from the stored sales rather than from those cycles. Almost every 15-minute window has a sale somewhere in the team (95.6 of 96 a day), so nearly every cycle makes the 97 free calls; the hourly repair check adds 96 more free calls an hour, and credits only when it finds an account to re-read. The free requests are spent freely; the credits are what fansapi bills. A day comes to about 520 incremental syncs of one page each (no account ever needed a second page), about 16 credits of re-reads for the 4–5 refunds a day, and the 96-credit daily sweep: about 630 credits, 93% fewer than plain polling. The measured cycles fit the model: the two normal busy cycles paid for 7 and 5 accounts, against the model's average of 5.5.
 
 All live runs on 2026-12-11 together, from the first two-account test to the last cycle, used 983 requests and 298 credits.
 
@@ -85,7 +87,8 @@ The backfill cost is one credit per page of 100 sales. The crash test killed the
 - Reports per model, not per chatter: the API attributes sales to accounts.
 - No currency conversion: each currency is reported on its own (every sale seen so far was USD).
 - The chargebacks endpoint is not called; reversals arrive as a status change on the original sale.
-- A sale that first appears in the API more than two hours after its own timestamp is outside the incremental read, and the free analytics stop flagging it once that sync records its baseline. Only a re-read of the window (`sales:sync --account=… --kind=reconcile`, or a refund on that account) fetches it. The measured delay for new sales is 17–44 seconds.
+- A difference that repair flags stays flagged only until the account's next successful sync clears its error; the next hourly check flags it again. A refund that lands in the ten minutes before :40 can be re-read twice (once by repair, once by the next change check), costing a few extra credits.
+- A sale that first appears in the API more than two hours after its own timestamp is outside the incremental read. The hourly `sales:repair` check finds it once its UTC day is complete and re-reads that account, so such a sale can be missing for up to a day. The measured delay for new sales is 17–44 seconds, so this is rare.
 
 ## Tests
 

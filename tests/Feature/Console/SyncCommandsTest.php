@@ -69,6 +69,7 @@ it('rejects an unknown account or kind', function () {
     $this->artisan('sales:sync');
 
     $this->artisan('sales:sync', ['--account' => 'acct_a', '--kind' => 'detect'])->assertFailed();
+    $this->artisan('sales:sync', ['--account' => 'acct_a', '--kind' => 'verify'])->assertFailed();
     $this->artisan('sales:sync', ['--account' => 'acct_missing'])->assertFailed();
 });
 

@@ -77,6 +77,25 @@ final class SaleRepository
             ->all();
     }
 
+    /**
+     * Per account over whole UTC days: gross, net and refunded count, refunded sales included in the
+     * totals, which is how fansapi's free summary counts them.
+     *
+     * @return array<int, array{gross: int, net: int, refunded: int}>
+     */
+    public function totalsPerAccount(DateRange $range): array
+    {
+        return Sale::query()
+            ->where('sold_at', '>=', $range->startsAt())
+            ->where('sold_at', '<', $range->endsBefore())
+            ->groupBy('account_id')
+            ->selectRaw('account_id, sum(gross_cents) as gross, sum(net_cents) as net, count(*) filter (where status = ?) as refunded', [Sale::STATUS_REVERSED])
+            ->toBase()
+            ->get()
+            ->mapWithKeys(fn (object $row) => [(int) $row->account_id => ['gross' => (int) $row->gross, 'net' => (int) $row->net, 'refunded' => (int) $row->refunded]])
+            ->all();
+    }
+
     /** @return array<string, TypeTotals> per raw type, reversed sales included, to match the fansapi analytics (A12) */
     public function totalsByType(Account $account, DateRange $range): array
     {

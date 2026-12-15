@@ -56,6 +56,18 @@ final class SyncRunRepository
         return $finishedAt === null ? null : CarbonImmutable::parse((string) $finishedAt)->utc();
     }
 
+    /** When this account last finished a run of this kind successfully. */
+    public function lastSuccessFor(Account $account, SyncKind $kind): ?CarbonImmutable
+    {
+        $finishedAt = SyncRun::query()
+            ->where('account_id', $account->id)
+            ->where('kind', $kind)
+            ->where('outcome', RunOutcome::Succeeded)
+            ->max('finished_at');
+
+        return $finishedAt === null ? null : CarbonImmutable::parse((string) $finishedAt)->utc();
+    }
+
     /** The last successful run of this kind that started before the given time. */
     public function lastSuccessBefore(SyncKind $kind, CarbonImmutable $before): ?CarbonImmutable
     {
